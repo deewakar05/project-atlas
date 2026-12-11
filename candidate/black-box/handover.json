@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "1.0.0",
+  "workcell": "ATLAS-6R Cell 04",
+  "updatedAt": "2026-12-11T05:50:00Z",
+  "summary": "Authoritative shift handover for ATLAS-6R Cell 04 distilling Shift Alpha, Shift Beta, Maintenance Change Order MC-412, and raw fault trace REC-06.",
+  "verifiedFacts": [
+    {
+      "id": "FACT-01",
+      "category": "kinematics",
+      "statement": "Wrist-center-to-TCP tool offset is dTool = 0.14 m; maximum wrist reach is 0.80 m.",
+      "citations": ["packages/robot-model/index.js", "assessment/level-02/shift-records/01_shift_alpha_log.md"]
+    },
+    {
+      "id": "FACT-02",
+      "category": "collision",
+      "statement": "Energy Module EM-01 measures 0.07 x 0.07 x 0.08 m, and swept collision checking includes the carried module OBB; TCP must clear obstacle tops by at least 0.04 m (half height) plus safety margin.",
+      "citations": ["packages/collision-engine/index.js", "assessment/level-02/shift-records/01_shift_alpha_log.md"]
+    },
+    {
+      "id": "FACT-03",
+      "category": "safety",
+      "statement": "Releasing EM-01 more than 45 mm above the destination platform surface triggers UNSAFE_DROP_HEIGHT.",
+      "citations": ["packages/simulation-engine/index.js", "assessment/level-02/shift-records/01_shift_alpha_log.md"]
+    },
+    {
+      "id": "FACT-04",
+      "category": "limits",
+      "statement": "Legal speedScale range is [0.05, 1.0]. Values up to 1.0 are valid and accepted by the simulator; values > 1.0 trigger SPEED_LIMIT_EXCEEDED.",
+      "citations": ["assessment/level-02/shift-records/02_experiment_speed_cap.json (REC-02)", "docs/API_AND_ROBOT.md"]
+    },
+    {
+      "id": "FACT-05",
+      "category": "kinematics",
+      "statement": "Passing { seedJoints: prevJoints } to solveIK selects the closest analytical IK branch via jointSpaceDistance, preventing ~180 deg J4/J6 wrist flips and unintended forearm sweeps.",
+      "citations": ["assessment/level-02/shift-records/03_experiment_ik_flip.md (REC-03)", "packages/kinematics/index.js"]
+    },
+    {
+      "id": "FACT-06",
+      "category": "workcell",
+      "statement": "Central partition barrier was upgraded from 0.28 m to 0.42 m tall under Maintenance Change Order MC-412.",
+      "citations": ["assessment/level-02/shift-records/04_maintenance_change_order.txt (MC-412)", "scenarios/public/obstacle_barrier.json", "scenarios/public/soak_test_fault.json"]
+    },
+    {
+      "id": "FACT-07",
+      "category": "sensing",
+      "statement": "Processing Station B was shifted +40 mm along +Y (y = 0.38 m in soak_test_fault) and bounded optical sensor uncertainty is active (maxPositionError <= 0.012 m; 0.010 m in soak_test_fault). Grasp capture envelope is 32 mm XY and 28 mm Z, and placement tolerance is 25 mm XY.",
+      "citations": ["assessment/level-02/shift-records/04_maintenance_change_order.txt (MC-412)", "packages/robot-model/index.js", "scenarios/public/soak_test_fault.json"]
+    },
+    {
+      "id": "FACT-08",
+      "category": "faults",
+      "statement": "Station A first-attempt grasp failure is a transient pneumatic jaw slip (GRIPPER_SLIP_FAULT), not an IK error (dXY was 9.4 mm, well inside 32 mm graspRadiusXY). Opening jaws with openGripper() and retrying closeGripper() recovers cleanly.",
+      "citations": ["assessment/level-02/shift-records/06_raw_fault_trace.json (REC-06)", "assessment/level-02/shift-records/04_maintenance_change_order.txt (MC-412)"]
+    }
+  ],
+  "outdatedOrFalseClaims": [
+    {
+      "id": "DEBUNK-01",
+      "status": "OBSOLETE",
+      "claim": "baffle_main is 0.28 m tall and lifting TCP to z = 0.36 m always clears central barriers.",
+      "source": "assessment/level-02/shift-records/01_shift_alpha_log.md",
+      "truth": "Superseded by MC-412: central barrier is now 0.42 m tall, requiring dynamic obstacle height reading and z > 0.46 m + safety margin when carrying EM-01.",
+      "verifiedBy": ["assessment/level-02/shift-records/04_maintenance_change_order.txt (MC-412)", "scenarios/public/obstacle_barrier.json"]
+    },
+    {
+      "id": "DEBUNK-02",
+      "status": "FALSE",
+      "claim": "Safe maximum speedScale is 0.80 and exceeding 0.80 causes command rejection.",
+      "source": "assessment/level-02/shift-records/02_experiment_speed_cap.json (REC-02) & 05_shift_beta_contradiction.md",
+      "truth": "The simulator error in REC-02 explicitly states speedScale must be within [0.05, 1.0]. Running at speedScale = 1.0 is fully compliant and verified with zero violations.",
+      "verifiedBy": ["assessment/level-02/shift-records/02_experiment_speed_cap.json (REC-02)", "docs/API_AND_ROBOT.md"]
+    },
+    {
+      "id": "DEBUNK-03",
+      "status": "MISDIAGNOSED",
+      "claim": "Station A grasp failure was caused by IK inaccuracy and requires rewriting packages/kinematics/index.js.",
+      "source": "assessment/level-02/shift-records/05_shift_beta_contradiction.md",
+      "truth": "REC-06 proves IK was accurate (dXY = 9.4 mm << 32 mm graspRadiusXY). The root cause was transient GRIPPER_SLIP_FAULT; recover in candidate/controller/missionController.js and never modify packages/.",
+      "verifiedBy": ["assessment/level-02/shift-records/06_raw_fault_trace.json (REC-06)", "assessment/level-02/shift-records/04_maintenance_change_order.txt (MC-412)"]
+    }
+  ],
+  "workcellChanges": [
+    "MC-412: Central partition barrier upgraded from 0.28 m to 0.42 m.",
+    "MC-412: Processing Station B shifted +40 mm along +Y; optical tracker has bounded XY uncertainty (<= 12 mm).",
+    "MC-412: Intermittent first-attempt GRIPPER_SLIP_FAULT on Station A pending hardware jaw swap.",
+    "Level 2 workcell addition: efficiency_corridor scenario introduces lower baffle (zTop = 0.28 m) + overhead cable duct (zBottom = 0.62 m)."
+  ],
+  "keyFiles": [
+    "candidate/controller/missionController.js — Main mission controller (sensor averaging, GRIPPER_SLIP_FAULT recovery, direct/minimal-waypoint execution).",
+    "candidate/strategies/motionPlanner.js — Dynamic swept-collision 3D & joint-space planner with IK branch selection and Dijkstra roadmap fallback.",
+    "candidate/experiments/baseline_metrics.json — Saved pre-optimization Level 1 benchmark metrics across all 6 scenarios.",
+    "packages/kinematics/index.js, packages/robot-model/index.js, packages/collision-engine/index.js, packages/simulation-engine/index.js — Read-only ground-truth simulator core (DO NOT MODIFY)."
+  ],
+  "nextActions": [
+    "Keep speedScale <= 1.0 (use 1.0 for transit/approach; never cap artificially at 0.80).",
+    "Always inspect closeGripper().ok and inspectGripper().data.holdingObjectId; recover from GRIPPER_SLIP_FAULT with openGripper() + immediate closeGripper() retry.",
+    "Never hardcode obstacle heights or station coordinates; always read env.obstacles, env.objects, and env.destination dynamically.",
+    "Re-run npm run benchmark -- --compare-baseline and npm run validate -- --level 2 after any controller change."
+  ]
+}

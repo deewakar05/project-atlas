@@ -1,42 +1,102 @@
-/**
- * PROJECT ATLAS — Engineering Black Box Scaffold (Level 2)
- *
- * Optional JavaScript starter module. In Level 2, you may implement this file OR
- * use any language/format you prefer (e.g., handover.json, handover.md, Python CLI, SQLite)
- * inside `candidate/black-box/`.
- */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const STORE_PATH = path.join(__dirname, 'handover.json');
+const MARKDOWN_PATH = path.join(__dirname, 'handover.md');
 
 export const BLACK_BOX_STATUS = {
-  implemented: false,
-  message: 'Level 2 Black Box handover is not yet implemented.',
+  implemented: true,
+  storePath: 'candidate/black-box/handover.json',
+  markdownPath: 'candidate/black-box/handover.md',
+  message: 'Persistent shift handover active with verified facts, debunked claims, and citations.',
 };
 
-/**
- * Save a contextual engineering record.
- * @param {object} _entry
- */
-export async function saveEntry(_entry) {
-  return { ok: false, implemented: false, message: BLACK_BOX_STATUS.message };
+function loadStore() {
+  if (!fs.existsSync(STORE_PATH)) {
+    return {
+      schemaVersion: '1.0.0',
+      workcell: 'ATLAS-6R Cell 04',
+      updatedAt: new Date().toISOString(),
+      summary: '',
+      verifiedFacts: [],
+      outdatedOrFalseClaims: [],
+      workcellChanges: [],
+      keyFiles: [],
+      nextActions: [],
+      customEntries: [],
+    };
+  }
+  const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
+  if (!Array.isArray(parsed.customEntries)) {
+    parsed.customEntries = [];
+  }
+  return parsed;
 }
 
-/**
- * List stored engineering context entries.
- */
+function persistStore(store) {
+  store.updatedAt = new Date().toISOString();
+  fs.writeFileSync(STORE_PATH, `${JSON.stringify(store, null, 2)}\n`, 'utf8');
+}
+
+export async function saveEntry(entry) {
+  if (!entry || typeof entry !== 'object') {
+    return { ok: false, implemented: true, message: 'Entry must be a non-null object.' };
+  }
+  const store = loadStore();
+  const record = {
+    id: entry.id || `ENTRY-${Date.now()}`,
+    savedAt: new Date().toISOString(),
+    ...entry,
+  };
+  if (entry.type === 'fact' || entry.status === 'VERIFIED') {
+    store.verifiedFacts.push(record);
+  } else if (entry.type === 'debunk' || ['OBSOLETE', 'FALSE', 'MISDIAGNOSED'].includes(entry.status)) {
+    store.outdatedOrFalseClaims.push(record);
+  } else {
+    store.customEntries.push(record);
+  }
+  persistStore(store);
+  return { ok: true, implemented: true, entry: record };
+}
+
 export async function listEntries() {
-  return { ok: false, implemented: false, entries: [], message: BLACK_BOX_STATUS.message };
+  const store = loadStore();
+  const entries = [
+    ...store.verifiedFacts.map((e) => ({ kind: 'verifiedFact', ...e })),
+    ...store.outdatedOrFalseClaims.map((e) => ({ kind: 'outdatedOrFalseClaim', ...e })),
+    ...store.customEntries.map((e) => ({ kind: 'custom', ...e })),
+  ];
+  return { ok: true, implemented: true, count: entries.length, entries };
 }
 
-/**
- * Query relevant context entries for a problem, file, or scenario.
- * @param {object} _query
- */
-export async function queryEntries(_query = {}) {
-  return { ok: false, implemented: false, entries: [], message: BLACK_BOX_STATUS.message };
+export async function queryEntries(query = {}) {
+  const { entries } = await listEntries();
+  const term = (query.text || query.topic || query.file || query.scenario || '').toLowerCase().trim();
+  const kind = query.kind ? String(query.kind).toLowerCase() : null;
+
+  const filtered = entries.filter((entry) => {
+    if (kind && String(entry.kind).toLowerCase() !== kind) return false;
+    if (!term) return true;
+    return JSON.stringify(entry).toLowerCase().includes(term);
+  });
+
+  return { ok: true, implemented: true, count: filtered.length, entries: filtered };
 }
 
-/**
- * Generate a concise shift-handover summary for a fresh engineering / AI agent session.
- */
 export async function exportHandover() {
-  return { ok: false, implemented: false, summary: null, message: BLACK_BOX_STATUS.message };
+  const store = loadStore();
+  const markdown = fs.existsSync(MARKDOWN_PATH)
+    ? fs.readFileSync(MARKDOWN_PATH, 'utf8')
+    : null;
+  return {
+    ok: true,
+    implemented: true,
+    summary: store.summary,
+    verifiedFactsCount: store.verifiedFacts.length,
+    debunkedClaimsCount: store.outdatedOrFalseClaims.length,
+    handover: store,
+    markdown,
+  };
 }
