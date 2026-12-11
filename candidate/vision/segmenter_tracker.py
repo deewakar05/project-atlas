@@ -241,8 +241,8 @@ class FastSegmenterTracker:
     def __init__(
         self,
         grounder: Optional[VisionGrounder] = None,
-        vlm_refresh_ms: float = 1500.0,
-        vlm_cooldown_ms: float = 400.0,
+        vlm_refresh_ms: float = 5000.0,
+        vlm_cooldown_ms: float = 2500.0,
         min_area_px: int = 80,
         max_jump_frac: float = 0.28,
         lost_grace_frames: int = 4,
@@ -263,6 +263,8 @@ class FastSegmenterTracker:
         self.status = "REACQUIRING"
         self.last_vlm_submit_ms = -1e9
         self.last_vlm_sync_ms: Optional[float] = None
+        self.vlm_backoff_until_ms = -1e9
+        self.vlm_error_streak = 0
         self.last_geom: Optional[MaskGeometry] = None
         self.last_ts_ms: Optional[float] = None
         self.velocity_px_s: Tuple[float, float] = (0.0, 0.0)
@@ -290,6 +292,8 @@ class FastSegmenterTracker:
         )
 
     def _maybe_trigger_grounder(self, frame: np.ndarray, timestamp_ms: float, description: str) -> None:
+        if timestamp_ms < self.vlm_backoff_until_ms:
+            return
         since_submit = timestamp_ms - self.last_vlm_submit_ms
         if since_submit < self.vlm_cooldown_ms:
             return
@@ -302,6 +306,15 @@ class FastSegmenterTracker:
 
     def _apply_grounding(self, frame: np.ndarray, result: GroundingResult, timestamp_ms: float) -> None:
         self.last_vlm_sync_ms = timestamp_ms
+        if result.source in ("vlm_rate_limited", "vlm_api_error"):
+            self.vlm_error_streak += 1
+            backoff_ms = min(30000.0, 4000.0 * (2 ** (self.vlm_error_streak - 1)))
+            self.vlm_backoff_until_ms = timestamp_ms + backoff_ms
+            return
+
+        self.vlm_error_streak = 0
+        self.vlm_backoff_until_ms = -1e9
+
         if not result.found or result.bbox_px is None:
             self.missing_streak += 1
             if self.missing_streak >= 2 or not self.appearance.valid:
@@ -326,7 +339,7 @@ class FastSegmenterTracker:
                 min_area_px=self.min_area_px,
             )
             geom = extract_mask_geometry(clean)
-            if geom is not None and conf >= 0.50:
+            if geom is not None and conf >= 0.35:
                 self.last_geom = geom
                 self._last_mask = clean
                 self.missing_streak = 0

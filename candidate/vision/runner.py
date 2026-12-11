@@ -176,11 +176,13 @@ def run_pipeline(
                 writer.write(vis)
 
                 if display:
-                    cv2.imshow("PROJECT ATLAS — Level 3 Live Segmentation", vis)
+                    cv2.imshow("PROJECT ATLAS - Level 3 Live Segmentation", vis)
                     if (cv2.waitKey(1) & 0xFF) == ord("q"):
                         break
 
                 total_frames += 1
+    except KeyboardInterrupt:
+        print("\nInterrupted by user; finalizing outputs...", flush=True)
     finally:
         tracker.close()
         if writer is not None:
@@ -215,7 +217,7 @@ def main() -> None:
     parser.add_argument("--out-dir", default=str(THIS_DIR / "out"), help="Output directory for tracks.jsonl & annotated.mp4")
     parser.add_argument("--max-width", type=int, default=640, help="Working resolution width cap")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional frame cap (0 = all frames)")
-    parser.add_argument("--vlm-refresh-ms", type=float, default=1500.0, help="Periodic async VLM refresh interval (ms)")
+    parser.add_argument("--vlm-refresh-ms", type=float, default=5000.0, help="Periodic async VLM refresh interval (ms)")
     parser.add_argument("--display", action="store_true", help="Show live preview window (press q to quit)")
     args = parser.parse_args()
 

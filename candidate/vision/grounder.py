@@ -122,16 +122,29 @@ def _norm_to_pixel_result(
             reason=reason,
         )
 
-    x1 = int(np.clip(float(bbox_norm[0]) * w, 0, w - 1))
-    y1 = int(np.clip(float(bbox_norm[1]) * h, 0, h - 1))
-    x2 = int(np.clip(float(bbox_norm[2]) * w, 0, w))
-    y2 = int(np.clip(float(bbox_norm[3]) * h, 0, h))
+    x1_raw, y1_raw, x2_raw, y2_raw = [float(v) for v in bbox_norm]
+    if max(abs(x1_raw), abs(y1_raw), abs(x2_raw), abs(y2_raw)) > 1.5:
+        if max(x1_raw, y1_raw, x2_raw, y2_raw) <= 1000.0:
+            x1_raw, y1_raw, x2_raw, y2_raw = x1_raw / 1000.0, y1_raw / 1000.0, x2_raw / 1000.0, y2_raw / 1000.0
+        else:
+            x1_raw, y1_raw, x2_raw, y2_raw = x1_raw / w, y1_raw / h, x2_raw / w, y2_raw / h
+
+    x1 = int(np.clip(min(x1_raw, x2_raw) * w, 0, w - 1))
+    y1 = int(np.clip(min(y1_raw, y2_raw) * h, 0, h - 1))
+    x2 = int(np.clip(max(x1_raw, x2_raw) * w, 0, w))
+    y2 = int(np.clip(max(y1_raw, y2_raw) * h, 0, h))
     bw = max(1, x2 - x1)
     bh = max(1, y2 - y1)
 
     if point_norm and len(point_norm) == 2:
-        px = int(np.clip(float(point_norm[0]) * w, 0, w - 1))
-        py = int(np.clip(float(point_norm[1]) * h, 0, h - 1))
+        px_raw, py_raw = float(point_norm[0]), float(point_norm[1])
+        if max(abs(px_raw), abs(py_raw)) > 1.5:
+            if max(px_raw, py_raw) <= 1000.0:
+                px_raw, py_raw = px_raw / 1000.0, py_raw / 1000.0
+            else:
+                px_raw, py_raw = px_raw / w, py_raw / h
+        px = int(np.clip(px_raw * w, 0, w - 1))
+        py = int(np.clip(py_raw * h, 0, h - 1))
     else:
         px = x1 + bw // 2
         py = y1 + bh // 2
@@ -201,8 +214,31 @@ class VisionGrounder:
                 parsed = self._call_live_api(frame, prompt)
                 latency_ms = (time.perf_counter() - t0) * 1000.0
                 return _norm_to_pixel_result(parsed, frame.shape[:2], timestamp_ms, latency_ms, "vlm_api")
+            except urllib.error.HTTPError as exc:
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                err_body = ""
+                try:
+                    err_body = exc.read().decode("utf-8", errors="ignore")[:180]
+                except Exception:
+                    pass
+                source_tag = "vlm_rate_limited" if exc.code == 429 else "vlm_api_error"
+                print(
+                    f"[VisionGrounder] Live API HTTP {exc.code} ({latency_ms:.0f}ms): {exc.reason} {err_body}",
+                    flush=True,
+                )
+                return GroundingResult(
+                    found=False,
+                    confidence=0.0,
+                    bbox_px=None,
+                    point_px=None,
+                    timestamp_ms=timestamp_ms,
+                    latency_ms=latency_ms,
+                    source=source_tag,
+                    reason=f"HTTP {exc.code}: {exc.reason}",
+                )
             except Exception as exc:
                 latency_ms = (time.perf_counter() - t0) * 1000.0
+                print(f"[VisionGrounder] Live API error ({latency_ms:.0f}ms): {exc}", flush=True)
                 return GroundingResult(
                     found=False,
                     confidence=0.0,
